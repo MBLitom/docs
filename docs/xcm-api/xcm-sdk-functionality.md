@@ -12,16 +12,17 @@ This functionality allows you to send XCM messages across the Paraverse.
 const provider = getWsProvider('YourChainWSPort') // Specify "YourChainWSPort" with WS Port of sender chain 
 const client = createClient(withPolkadotSdkCompat(provider))
 
-const response = await fetch(
-    "https://api.paraspell.xyz/v2/x-transfer”,
-{
-	method: ‘POST’,
-           	body: JSON.stringify({
-                  "from": "origin",
-                  "to": "destination",
-                  "recipient": "recipient",
-                  "currency": {currencySpec, amount: amount /*Use "ALL" to transfer everything*/},
-             })
+const response = await fetch("https://api.paraspell.xyz/v2/x-transfer", {
+    method: 'POST',
+    headers: {
+        'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+        "from": "origin",
+        "to": "destination",
+        "recipient": "recipient",
+        "currency": {currencySpec, amount: amount},
+    })
 });
 
 const hash = await response.json();
@@ -50,9 +51,9 @@ The following endpoint enables the creation of a variety of `Substrate-to-Substr
 
   - `from` (Inside JSON body): (required): Represents the Chain from which the assets will be transferred.
   - `to` (Inside JSON body): (required): Represents the Chain to which the assets will be transferred.
-  - `currency` (Inside JSON body): (required): Represents the asset being sent. It should be a string value.
+  - `currency` (Inside JSON body): (required): Represents the asset(s) being sent, including the amount (see currency spec options).
   - `recipient` (Inside JSON body): (required): Specifies the address of the recipient.
-  - `sender` (Inside JSON body): (required): Specifies the address of the sender.
+  - `sender` (Inside JSON body): (optional, but strongly recommended): Specifies the address of the sender.
   - `xcmVersion` (Inside JSON body): (optional): Specifies manually selected XCM version if pre-selected does not work. Format: Vx - where x = version number, e.g. V4.
 
  :::
@@ -77,34 +78,33 @@ The following endpoint enables the creation of a variety of `Substrate-to-Substr
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount /*Use "ALL" to transfer everything*/} //Recommended
-{location: AssetLocationJson, amount: amount /*Use "ALL" to transfer everything*/} //Recommended 
-{location: Override('Custom Location'), amount: amount /*Use "ALL" to transfer everything*/} //Advanced override of asset registry
+{location: AssetLocationString, amount: amount} //Recommended
+{location: AssetLocationJson, amount: amount} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount /*Use "ALL" to transfer everything*/} // Not all chains register assets under IDs
+{id: currencyID, amount: amount} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: currencySymbol, amount: amount} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/}
+{symbol: {type: 'Native', value: 'currencySymbol'}, amount: amount}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}, amount: amount} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}, amount: amount} 
 ```
 
-Asset selection of multiple assets:
+Asset selection of multiple assets (requires `feeAsset` parameter, which must be one of the provided assets):
 ```ts
-[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount /*Use "ALL" to transfer everything*/}, {currencySelection}, ..]
+[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount}, {currencySelection, amount: amount}, ..]
 ```
 
   :::
@@ -114,8 +114,12 @@ Asset selection of multiple assets:
   You can use the following optional advanced settings by adding them as a parameter into the request body to further customize your calls:
 
 ```ts
-// Used when multiple assets are provided or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
+// Used when multiple assets are provided (required - must be one of the provided assets) or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
 feeAsset: {id: currencyID} | {symbol: currencySymbol} | {location: AssetLocationString | AssetLocationJson}
+
+// Example - transfer of multiple assets where DOT pays the fees
+// currency: [{symbol: 'USDT', amount: '10'}, {symbol: 'DOT', amount: '1'}],
+// feeAsset: {symbol: 'DOT'}
 
 // Used to customize XCM version - Replace "Vx" with V and version number, e.g. "V4"
 xcmVersion: "Vx"
@@ -139,9 +143,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
   mode: "BATCH" | "BATCH_ALL" // Only in x-transfer-batch endpoint - Default as BATCH_ALL
 })
@@ -159,10 +163,10 @@ const response = await fetch("https://api.paraspell.xyz/v2/x-transfer", {
     body: JSON.stringify({
         from: "TChain", // Replace "TChain" with sender Chain, for example, "Acala" or "Polkadot"
         to: "TChain",   // Replace "TChain" with destination Chain, for example, "Hydration" or custom Location
-        currency: {currency spec} //Refer to currency spec options above
-        recipient: "Address" // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format) or custom Location
-        sender: "sender" //Optional but strongly recommended as it is automatically ignored when not needed - Used when origin is AssetHub with feeAsset or when sending to AssetHub to prevent asset traps by auto-swapping to DOT to have DOT existential deposit.
-        //ahAddress: ahAddress //Optional parameter - used when origin is EVM chain and XCM goes through AssetHub (Multihop transfer where we are unable to convert Key20 to ID32 address
+        currency: {currencySpec}, //Refer to currency spec options above
+        recipient: "Address", // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format) or custom Location
+        sender: "sender", //Optional but strongly recommended as it is automatically ignored when not needed - Used when origin is AssetHub with feeAsset or when sending to AssetHub to prevent asset traps by auto-swapping to DOT to have DOT existential deposit.
+        //ahAddress: ahAddress //Optional parameter - used when origin is EVM chain and XCM goes through AssetHub (Multihop transfer where we are unable to convert Key20 to ID32 address)
     })
 });
 ```
@@ -176,7 +180,7 @@ The following endpoint allows the creation of local asset transfers for any chai
 
   - `from` (Inside JSON body): (required): Represents the Chain on which the asset is transferred locally.
   - `to` (Inside JSON body): (required): Represents the Chain on which the asset is transferred locally.
-  - `currency` (Inside JSON body): (required): Represents the asset being sent. It should be a string value.
+  - `currency` (Inside JSON body): (required): Represents the asset(s) being sent, including the amount (see currency spec options).
   - `recipient` (Inside JSON body): (required): Specifies the address of the recipient.
 
   :::
@@ -203,34 +207,33 @@ The following endpoint allows the creation of local asset transfers for any chai
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount /*Use "ALL" to transfer everything*/} //Recommended
-{location: AssetLocationJson, amount: amount /*Use "ALL" to transfer everything*/} //Recommended 
-{location: Override('Custom Location'), amount: amount /*Use "ALL" to transfer everything*/} //Advanced override of asset registry
+{location: AssetLocationString, amount: amount} //Recommended
+{location: AssetLocationJson, amount: amount} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount /*Use "ALL" to transfer everything*/} // Not all chains register assets under IDs
+{id: currencyID, amount: amount} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: currencySymbol, amount: amount} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/}
+{symbol: {type: 'Native', value: 'currencySymbol'}, amount: amount}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}, amount: amount} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}, amount: amount} 
 ```
 
-Asset selection of multiple assets:
+Asset selection of multiple assets (requires `feeAsset` parameter, which must be one of the provided assets):
 ```ts
-[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount /*Use "ALL" to transfer everything*/}, {currencySelection}, ..]
+[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount}, {currencySelection, amount: amount}, ..]
 ```
 
 :::
@@ -242,10 +245,10 @@ You can customize the following API settings to further tailor your experience w
 ```ts
 options: ({
   development: true, // Optional: Enforces WS overrides for all chains used
-  abstractDecimals: true // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
+  abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-  }
+    Hydration: // wss_url | [wss_url, wss_url,..]
+  },
   mode: "BATCH" | "BATCH_ALL" // Only in x-transfer-batch endpoint - Default as BATCH_ALL
 })
 ```
@@ -262,10 +265,10 @@ const response = await fetch('https://api.paraspell.xyz/v2/x-transfer', {
   },
   body: JSON.stringify({
     from: 'Chain', // Replace "Chain" with sender Chain, e.g., "Acala"
-    to: 'Chain' // Replace Chain with same parameter as "from" parameter
+    to: 'Chain', // Replace "Chain" with same parameter as "from" parameter
     currency: { currencySpec }, // Refer to currency spec options above
     recipient: 'Address', // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format) or custom Location
- /* keepAlive: bool - Optional: Allows draining the account below the existential deposit. */
+ /* keepAlive: false - Optional: true by default (keeps the sender account above existential deposit). Set to false to allow draining the account below existential deposit. */
   }),
 });
 ```
@@ -277,12 +280,12 @@ The API gives the ability to perform Transact, which enables execution of calls 
 
   ::: details Parameters
 
-  - `from` (Inside JSON body): (required): Represents the Chain on which the asset is transferred locally.
-  - `to` (Inside JSON body): (required): Represents the Chain on which the asset is transferred locally.
-  - `currency` (Inside JSON body): (required): Represents the asset being sent. It should be a string value.
+  - `from` (Inside JSON body): (required): Represents the Chain from which the XCM will be sent.
+  - `to` (Inside JSON body): (required): Represents the Chain on which the call will be executed.
+  - `currency` (Inside JSON body): (required): Represents the asset(s) being sent, including the amount (see currency spec options).
   - `recipient` (Inside JSON body): (required): Specifies the address of the recipient.
   - `sender` (Inside JSON body): (required): Specifies the address of the sender.
-  - `transactOptions` (Inside JSON body): (required): Specifies the transact which should execute on destination.
+  - `transactOptions` (Inside JSON body): (required): Specifies the call which should execute on destination (`call` - hex of the call, optional `originKind` and `maxWeight`).
 
   :::
 
@@ -303,9 +306,9 @@ The API gives the ability to perform Transact, which enables execution of calls 
 
   ::: details Notes
 
-`V3` and `V4` Transact cannot transfer currency and transact in the same call. You need to deposit currencies into the sovereign account of the origin account on the destination chain: its location is `(Parent, Parachain: Original Parachain, Account)`. This address can be calculated with the following API: `locationToAccountApi.convert_location`. The `.currency()` parameter specifies in which currency the SDK should buy execution, so the amount parameter can be a random number (only applies for calls to/from V3/V4 chains).
+`V3` and `V4` Transact cannot transfer currency and transact in the same call. You need to deposit currencies into the sovereign account of the origin account on the destination chain: its location is `(Parent, Parachain: Original Parachain, Account)`. This address can be calculated with the following API: `locationToAccountApi.convert_location`. The `currency` parameter specifies in which currency the SDK should buy execution, so the amount parameter can be a random number (only applies for calls to/from V3/V4 chains).
 
-`V5` is able to transfer and transact at the same time, so the `amount` parameter in `.currency()` needs to be filled accordingly because the amount being transferred is also used to buy execution.
+`V5` is able to transfer and transact at the same time, so the `amount` in `currency` needs to be filled accordingly because the amount being transferred is also used to buy execution.
  
   :::
 
@@ -315,34 +318,33 @@ The API gives the ability to perform Transact, which enables execution of calls 
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount /*Use "ALL" to transfer everything*/} //Recommended
-{location: AssetLocationJson, amount: amount /*Use "ALL" to transfer everything*/} //Recommended 
-{location: Override('Custom Location'), amount: amount /*Use "ALL" to transfer everything*/} //Advanced override of asset registry
+{location: AssetLocationString, amount: amount} //Recommended
+{location: AssetLocationJson, amount: amount} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount /*Use "ALL" to transfer everything*/} // Not all chains register assets under IDs
+{id: currencyID, amount: amount} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: currencySymbol, amount: amount} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/}
+{symbol: {type: 'Native', value: 'currencySymbol'}, amount: amount}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}, amount: amount} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}, amount: amount} 
 ```
 
-Asset selection of multiple assets:
+Asset selection of multiple assets (requires `feeAsset` parameter, which must be one of the provided assets):
 ```ts
-[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount /*Use "ALL" to transfer everything*/}, {currencySelection}, ..]
+[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount}, {currencySelection, amount: amount}, ..]
 ```
 
 :::
@@ -354,10 +356,10 @@ You can customize the following API settings to further tailor your experience w
 ```ts
 options: ({
   development: true, // Optional: Enforces WS overrides for all chains used
-  abstractDecimals: true // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
+  abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-  }
+    Hydration: // wss_url | [wss_url, wss_url,..]
+  },
   mode: "BATCH" | "BATCH_ALL" // Only in x-transfer-batch endpoint - Default as BATCH_ALL
 })
 ```
@@ -374,15 +376,15 @@ const response = await fetch('https://api.paraspell.xyz/v2/x-transfer', {
   },
   body: JSON.stringify({
     from: 'Chain', // Replace "Chain" with sender Chain, e.g., "Acala"
-    to: 'Chain' // Replace Chain with same parameter as "from" parameter
+    to: 'Chain', // Replace "Chain" with destination Chain, e.g., "Hydration"
     currency: { currencySpec }, // Refer to currency spec options above
     recipient: 'Address', // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format) or custom Location
-    sender: 'SenderAddress' //Replace "SenderAddress" with sender wallet address (In AccountID32 or AccountKey20 Format)
+    sender: 'SenderAddress', //Replace "SenderAddress" with sender wallet address (In AccountID32 or AccountKey20 Format)
     transactOptions: {
-      hex: Destination call hex //Function that should execute on destination
-    /*originKind: "SovereignAccount" || "XCM" || "Native" || "SuperUser" - Optional, "SovereignAccount" by default
+      call: 'Hex', // Replace "Hex" with hex of the call that should execute on destination
+      /*originKind: 'SovereignAccount' | 'Xcm' | 'Native' | 'Superuser' - Optional, 'SovereignAccount' by default
       maxWeight: { proofSize: string, refTime: string } - Optional, autofilled by default (Utilized in V3 and V4 as maxFallbackWeight parameter) */
-    }
+    },
   }),
 });
 ```
@@ -394,9 +396,9 @@ This feature allows you to send Swap XCMs, meaning you send one currency and rec
 
   ::: details Parameters
 
-  - `from` (Inside JSON body): (required): Represents the Chain on which the asset is transferred locally.
-  - `to` (Inside JSON body): (required): Represents the Chain on which the asset is transferred locally.
-  - `currency` (Inside JSON body): (required): Represents the asset being sent. It should be a string value.
+  - `from` (Inside JSON body): (required): Represents the Chain from which the assets will be transferred.
+  - `to` (Inside JSON body): (required): Represents the Chain to which the swapped assets will be transferred.
+  - `currency` (Inside JSON body): (required): Represents the asset(s) being sent, including the amount (see currency spec options).
   - `recipient` (Inside JSON body): (required): Specifies the address of the recipient.
   - `sender` (Inside JSON body): (required): Specifies the address of the sender.
   - `swapOptions` (Inside JSON body): (required): Specifies the swap to currency that should occur during XCM.
@@ -425,29 +427,28 @@ This feature allows you to send Swap XCMs, meaning you send one currency and rec
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount /*Use "ALL" to transfer everything*/} //Recommended
-{location: AssetLocationJson, amount: amount /*Use "ALL" to transfer everything*/} //Recommended 
-{location: Override('Custom Location'), amount: amount /*Use "ALL" to transfer everything*/} //Advanced override of asset registry
+{location: AssetLocationString, amount: amount} //Recommended
+{location: AssetLocationJson, amount: amount} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount /*Use "ALL" to transfer everything*/} // Not all chains register assets under IDs
+{id: currencyID, amount: amount} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: currencySymbol, amount: amount} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/}
+{symbol: {type: 'Native', value: 'currencySymbol'}, amount: amount}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}, amount: amount} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}, amount: amount} 
 ```
 
 :::
@@ -459,9 +460,9 @@ You can customize the following API settings to further tailor your experience w
 ```ts
 options: ({
   development: true, // Optional: Enforces WS overrides for all chains used
-  abstractDecimals: true // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
+  abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
   }
 })
 ```
@@ -499,7 +500,7 @@ You can leave automatic exchange selection on API if you do not want to choose m
 
 ```
 swapOptions:{
-  currencyTo: CURRENCY_SPEC, //Refer to currency spec options below
+  currencyTo: {currencySelection}, //Refer to currency spec options above (without amount)
 }
 ```
 
@@ -509,8 +510,8 @@ You can whitelist exchange selection if you have preferred exchanges. API will p
 
 ```
 swapOptions:{
-  currencyTo: CURRENCY_SPEC, //Refer to currency spec options below
-  exchange: ['AssetHubPolkadotDex', 'HydrationDex']
+  currencyTo: {currencySelection}, //Refer to currency spec options above (without amount)
+  exchange: ['AssetHubPolkadot', 'Hydration']
 }
 ```
 
@@ -520,8 +521,8 @@ If you want to manually specify exchange there is an option to do so by providin
 
 ```
 swapOptions:{
-  currencyTo: CURRENCY_SPEC, //Refer to currency spec options below
-  exchange: ['AssetHubPolkadotDex'] // Or just 'AssetHubPolkadotDex' without an array
+  currencyTo: {currencySelection}, //Refer to currency spec options above (without amount)
+  exchange: ['AssetHubPolkadot'] // Or just 'AssetHubPolkadot' without an array
 }
 ```
 
@@ -538,15 +539,15 @@ const response = await fetch('https://api.paraspell.xyz/v2/x-transfers', {
   },
   body: JSON.stringify({
     from: 'Chain', // Replace "Chain" with sender Chain, e.g., "Acala"
-    to: 'Chain' // Replace Chain with same parameter as "from" parameter
+    to: 'Chain', // Replace "Chain" with destination Chain, e.g., "Hydration"
     currency: { currencySpec }, // Refer to currency spec options above
     recipient: 'Address', // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format) or custom Location
-    sender: 'SenderAddress' //Replace "SenderAddress" with sender wallet address (In AccountID32 or AccountKey20 Format)
+    sender: 'SenderAddress', //Replace "SenderAddress" with sender wallet address (In AccountID32 or AccountKey20 Format)
     swapOptions: {
-      currencyTo: CURRENCY_SPEC, //Refer to currency spec options above
+      currencyTo: {currencySelection}, //Refer to currency spec options above (without amount)
       // exchange: ['AssetHubPolkadot'], - Optional parameter - 'Hydration' | 'Acala' | 'AssetHubPolkadot' | ...
       // slippage: 1, - Optional - 1 by default
-      // evmSenderAddress: '0x000', - Optional parameter when origin CHAIN is EVM based (Required with evmSigner)
+      // evmSenderAddress: '0x000', - Optional parameter when origin chain is EVM based
     },
   }),
 });
@@ -561,7 +562,7 @@ The following endpoint enables the creation of a variety of `EVM>Substrate` (for
 
   - `from` (Inside JSON body): (required): Represents the Chain from which the assets will be transferred.
   - `to` (Inside JSON body): (required): Represents the Chain to which the assets will be transferred.
-  - `currency` (Inside JSON body): (required): Represents the asset being sent. It should be a string value.
+  - `currency` (Inside JSON body): (required): Represents the asset(s) being sent, including the amount (see currency spec options).
   - `sender` (Inside JSON body): (required): Specifies the address of the sender.
   - `recipient` (Inside JSON body): (required): Specifies the address of the recipient.
  :::
@@ -587,28 +588,28 @@ The following endpoint enables the creation of a variety of `EVM>Substrate` (for
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount /*Use "ALL" to transfer everything*/} //Recommended
-{location: AssetLocationJson, amount: amount /*Use "ALL" to transfer everything*/} //Recommended 
+{location: AssetLocationString, amount: amount} //Recommended
+{location: AssetLocationJson, amount: amount} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount /*Use "ALL" to transfer everything*/} // Not all chains register assets under IDs
+{id: currencyID, amount: amount} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: currencySymbol, amount: amount} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/}
+{symbol: {type: 'Native', value: 'currencySymbol'}, amount: amount}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}, amount: amount} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}, amount: amount} 
 ```
   :::
 
@@ -621,9 +622,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {    //ONLY TO OVERRIDE SUBSTRATE CHAINS - Does not work on Ethereum
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
 })
 ```
@@ -638,10 +639,10 @@ const response = await fetch("https://api.paraspell.xyz/v2/evm-x-transfer", {
         'Content-Type': 'application/json'
     },
     body: JSON.stringify({
-        from: "TChain", // Replace "TChain" with sender EVM Chain, for example, "Ethereum"
+        from: "TChain", // Replace "TChain" with sender EVM Chain, for example, "Ethereum" or "Darwinia"
         to: "TChain",   // Replace "TChain" with destination Chain, for example, "Hydration" or custom Location
-        currency: {currency spec} //Refer to currency spec options above
-        recipient: "Address" // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format) or custom Location
+        currency: {currencySpec}, //Refer to currency spec options above
+        recipient: "Address", // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format) or custom Location
         sender: "sender" // Sender address
     })
 });
@@ -664,7 +665,7 @@ const response = await fetch("https://api.paraspell.xyz/v2/evm-x-transfer", {
   });
   const [account] = await walletClient.requestAddresses();
 
-  const res = await fetch('https://localhost:3001/v2/evm-x-transfer', {
+  const res = await fetch('https://api.paraspell.xyz/v2/evm-x-transfer', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -714,7 +715,7 @@ You can determine whether your XCM message will execute successfully or fail wit
 
   - `from` (Inside JSON body): (required): Represents the Chain from which the assets will be transferred.
   - `to` (Inside JSON body): (required): Represents the Chain to which the assets will be transferred.
-  - `currency` (Inside JSON body): (required): Represents the asset being sent. It should be a string value.
+  - `currency` (Inside JSON body): (required): Represents the asset(s) being sent, including the amount (see currency spec options).
   - `recipient` (Inside JSON body): (required): Specifies the address of the recipient.
   - `sender` (Inside JSON body): (required): Specifies the address of the sender (Origin chain one).
 
@@ -750,34 +751,33 @@ hops - Always present - An array of chains that the transfer hops through (Empty
 
 Asset selection by location:
 ```ts
-{location: AssetLocationString, amount: amount /*Use "ALL" to transfer everything*/} //Recommended
-{location: AssetLocationJson, amount: amount /*Use "ALL" to transfer everything*/} //Recommended 
-{location: Override('Custom Location'), amount: amount /*Use "ALL" to transfer everything*/} //Advanced override of asset registry
+{location: AssetLocationString, amount: amount} //Recommended
+{location: AssetLocationJson, amount: amount} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount /*Use "ALL" to transfer everything*/} // Not all chains register assets under IDs
+{id: currencyID, amount: amount} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: currencySymbol, amount: amount} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/}
+{symbol: {type: 'Native', value: 'currencySymbol'}, amount: amount}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}, amount: amount} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}, amount: amount} 
 ```
 
-Asset selection of multiple assets:
+Asset selection of multiple assets (requires `feeAsset` parameter, which must be one of the provided assets):
 ```ts
-[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount /*Use "ALL" to transfer everything*/}, {currencySelection}, ..]
+[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount}, {currencySelection, amount: amount}, ..]
 ```
 
   :::
@@ -787,13 +787,13 @@ Asset selection of multiple assets:
   You can use the following optional advanced settings by adding them as a parameter into the request body to further customize your calls:
 
 ```ts
-// Used when multiple assets are provided or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
+// Used when multiple assets are provided (required - must be one of the provided assets) or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
 feeAsset: {id: currencyID} | {symbol: currencySymbol} | {location: AssetLocationString | AssetLocationJson}
 swapOptions: {
-    currencyTo: CURRENCY_SPEC, //Refer to currency spec options above
-    // exchange: ['AssetHubPolkadotDex'], - Optional parameter - 'HydrationDex' | 'AcalaDex' | 'AssetHubPolkadotDex' | ...
+    currencyTo: {currencySelection}, //Refer to currency spec options above (without amount)
+    // exchange: ['AssetHubPolkadot'], - Optional parameter - 'Hydration' | 'Acala' | 'AssetHubPolkadot' | ...
     // slippage: 1, - Optional - 1 by default
-    // evmSenderAddress: '0x000', - Optional parameter when origin CHAIN is EVM based (Required with evmSigner)
+    // evmSenderAddress: '0x000', - Optional parameter when origin chain is EVM based
 },
 ```
   
@@ -809,9 +809,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
   mode: "BATCH" | "BATCH_ALL" // Only in x-transfer-batch endpoint - Default as BATCH_ALL
 })
@@ -833,6 +833,7 @@ const response = await fetch('https://api.paraspell.xyz/v2/dry-run', {
     recipient: 'Address', // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format) or custom Location
     sender: 'Address' //Replace "Address" with sender address from origin chain
   }),
+});
 ```
 
 ## Dry run preview
@@ -844,7 +845,7 @@ By using preview with dry-run, you can determine the result of a call using a fi
 
   - `from` (Inside JSON body): (required): Represents the Chain from which the assets will be transferred.
   - `to` (Inside JSON body): (required): Represents the Chain to which the assets will be transferred.
-  - `currency` (Inside JSON body): (required): Represents the asset being sent. It should be a string value.
+  - `currency` (Inside JSON body): (required): Represents the asset(s) being sent, including the amount (see currency spec options).
   - `recipient` (Inside JSON body): (required): Specifies the address of the recipient.
   - `sender` (Inside JSON body): (required): Specifies the address of the sender (Origin chain one).
 
@@ -880,34 +881,33 @@ hops - Always present - An array of chains that the transfer hops through (Empty
 
 Asset selection by location:
 ```ts
-{location: AssetLocationString, amount: amount /*Use "ALL" to transfer everything*/} //Recommended
-{location: AssetLocationJson, amount: amount /*Use "ALL" to transfer everything*/} //Recommended 
-{location: Override('Custom Location'), amount: amount /*Use "ALL" to transfer everything*/} //Advanced override of asset registry
+{location: AssetLocationString, amount: amount} //Recommended
+{location: AssetLocationJson, amount: amount} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount /*Use "ALL" to transfer everything*/} // Not all chains register assets under IDs
+{id: currencyID, amount: amount} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: currencySymbol, amount: amount} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/}
+{symbol: {type: 'Native', value: 'currencySymbol'}, amount: amount}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}, amount: amount} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}, amount: amount} 
 ```
 
-Asset selection of multiple assets:
+Asset selection of multiple assets (requires `feeAsset` parameter, which must be one of the provided assets):
 ```ts
-[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount /*Use "ALL" to transfer everything*/}, {currencySelection}, ..]
+[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount}, {currencySelection, amount: amount}, ..]
 ```
 
   :::
@@ -917,7 +917,7 @@ Asset selection of multiple assets:
   You can use the following optional advanced settings by adding them as a parameter into the request body to further customize your calls:
 
 ```ts
-// Used when multiple assets are provided or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
+// Used when multiple assets are provided (required - must be one of the provided assets) or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
 feeAsset: {id: currencyID} | {symbol: currencySymbol} | {location: AssetLocationString | AssetLocationJson}
 ```
   
@@ -930,12 +930,12 @@ You can customize the following API settings to further tailor your experience w
 ```ts
 options: ({
   development: true, // Optional: Enforces WS overrides for all chains used
-  abstractDecimals: true // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
+  abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
-  }
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
+  },
   mintFeeAssets: true //false by default - Mints fee assets also, if user does not have enough to cover fees on origin
 })
 ```
@@ -956,6 +956,7 @@ const response = await fetch('https://api.paraspell.xyz/v2/dry-run-preview', {
     recipient: 'Address', // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format) or custom Location
     sender: 'Address' //Replace "Address" with sender address from origin chain
   }),
+});
 ```
 
 ## Ecosystem Bridges
@@ -978,9 +979,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
   mode: "BATCH" | "BATCH_ALL" // Only in x-transfer-batch endpoint - Default as BATCH_ALL
 })
@@ -998,7 +999,7 @@ const response = await fetch("https://api.paraspell.xyz/v2/x-transfer", {
     body: JSON.stringify({
         from: "AssetHubPolkadot", // Or AssetHubKusama
         to: "AssetHubKusama",   // Or AssetHubPolkadot
-        currency: {symbol: "KSM", amount: amount /*Use "ALL" to transfer everything*/}, // DOT | USDT | USDC
+        currency: {symbol: "KSM", amount: amount}, // DOT | USDT | USDC
         recipient: "Address" // AccountID 32 address
     })
 });
@@ -1022,9 +1023,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
   mode: "BATCH" | "BATCH_ALL" // Only in x-transfer-batch endpoint - Default as BATCH_ALL
 })
@@ -1042,7 +1043,7 @@ const response = await fetch("https://api.paraspell.xyz/v2/x-transfer", {
     body: JSON.stringify({
         from: "AssetHubPolkadot", 
         to: "Ethereum",   
-        currency: {symbol: "WETH", amount: amount /*Use "ALL" to transfer everything*/}, // Any supported asset - WBTC, WETH.. - {symbol: currencySymbol} | {id: currencyID}
+        currency: {symbol: "WETH", amount: amount}, // Any supported asset - WBTC, WETH.. - {symbol: currencySymbol} | {id: currencyID}
         recipient: "Address" // Ethereum Address
     })
 });
@@ -1065,9 +1066,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
   mode: "BATCH" | "BATCH_ALL" // Only in x-transfer-batch endpoint - Default as BATCH_ALL
 })
@@ -1085,7 +1086,7 @@ const response = await fetch("https://api.paraspell.xyz/v2/x-transfer", {
     body: JSON.stringify({
         from: "Chain", 
         to: "Ethereum",   
-        currency: {symbol: "WETH", amount: amount /*Use "ALL" to transfer everything*/}, // Any supported asset - WBTC, WETH.. - {symbol: currencySymbol} | {id: currencyID}
+        currency: {symbol: "WETH", amount: amount}, // Any supported asset - WBTC, WETH.. - {symbol: currencySymbol} | {id: currencyID}
         recipient: "Address", // Ethereum Address
         ahAddress: "Address", //Asset hub address (Needs to be sender address)
         sender: "Address" //Origin chain sender address
@@ -1118,7 +1119,8 @@ XCM API allows you to batch your XCM calls and send multiple at the same time vi
 
   ::: details Parameters
 
-  - `transfers` (Inside JSON body): (required): Represents an array of XCM calls along with an optional parameter "options" which contains "mode" to switch between BATCH and BATCH_ALL call forms.
+  - `transfers` (Inside JSON body): (required): Represents an array of XCM calls (same body as in x-transfer, without options).
+  - `options` (Inside JSON body): (optional): Contains "mode" to switch between BATCH and BATCH_ALL call forms (BATCH_ALL by default) and other API settings.
 
 
   :::
@@ -1140,9 +1142,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
   mode: "BATCH" | "BATCH_ALL" // Only in x-transfer-batch endpoint - Default as BATCH_ALL
 })
@@ -1159,7 +1161,8 @@ const response = await fetch("https://api.paraspell.xyz/v2/x-transfer-batch", {
         'Content-Type': 'application/json'
     },
     body: JSON.stringify({
-        transfers: "Chain", // Replace "transfers" with array of XCM transfers
+        transfers: transfers, // Replace "transfers" with array of XCM transfers (same body as in x-transfer, without options)
+        //options: { mode: "BATCH" } // Optional parameter - "BATCH" | "BATCH_ALL" - BATCH_ALL by default
     })
 });
 
@@ -1167,15 +1170,15 @@ const response = await fetch("https://api.paraspell.xyz/v2/x-transfer-batch", {
 {
 	"transfers": [
 		{
-			"from": "Kusama"
+			"from": "Kusama",
 			"to": "Moonriver",
-			"currency": { symbol: "DOT", amount: amount Use "ALL" to transfer everything},
+			"currency": { "symbol": "KSM", "amount": "1" },
 			"recipient": "0x939229F9c6E2b97589c4a5A0B3Eb8664FFc00502"
 		},
 		{
-			"from": "Kusama"
+			"from": "Kusama",
 			"to": "Basilisk",
-			"currency": { symbol: "DOT", amount: amount Use "ALL" to transfer everything},
+			"currency": { "symbol": "KSM", "amount": "1" },
 			"recipient": "bXgnPigqWnUTb9PxgCvnt61bsQoRQFnzLYYyRPV1bvB6DLu87"
 		}
 	],
@@ -1225,15 +1228,15 @@ const response = await fetch("https://api.paraspell.xyz/v2/x-transfer", {
           "ecosystem": "Polkadot",
           "xcmVersion": "V5",
           "providers": [
-            { "name": "Primary", "endpoint": "wss://rpc.mychain.example/ws" }
+            { "name": "Primary", "endpoint": "wss://rpc.mychain.example/ws" } // Only wss:// endpoints are accepted
           ],
           // Everything below is optional — auto-fetched from runtime `system.properties` when omitted
           "nativeAssetSymbol": "MYC",
           "nativeAssetDecimals": 12,
           "ss58Prefix": 42,
-          "pallets”: {
-              "nativeAssets": "Balances”,
-              "otherAssets": "Assets",
+          "pallets": {
+              "nativeAssets": "Balances",
+              "otherAssets": ["Assets"],
           },
           "assets": [
             {
@@ -1263,7 +1266,7 @@ const response = await fetch("https://api.paraspell.xyz/v2/x-transfer", {
             "symbol": "MYNEWUSD",
             "decimals": 6,
             "assetId": "9999",
-            "existentialDeposit": "10000000", //Needs to be in planck,
+            "existentialDeposit": "10000000", //Needs to be in planck
             "location": {
               "parents": 0,
               "interior": {
@@ -1276,7 +1279,7 @@ const response = await fetch("https://api.paraspell.xyz/v2/x-transfer", {
             "symbol": "USDT",
             "decimals": 6,
             "assetId": "1984",
-            "existentialDeposit": "10000000", //Needs to be in planck,
+            "existentialDeposit": "10000000", //Needs to be in planck
             "location": {
               "parents": 0,
               "interior": {
@@ -1320,9 +1323,8 @@ API offers enhanced localhost support. You can pass an object called options con
   The `apiOverrides` property is a map where:
   - **Keys** represent chain names (for example, `Hydration`, `BridgeHubPolkadot`)
   - **Values** are either:
-    - A WebSocket endpoint URL  
+    - A WebSocket endpoint URL (only `wss://` endpoints are accepted)  
     - An array of WebSocket endpoint URLs  
-    - An instantiated API client
 
 - **Development Mode**  
   When the development flag is set to `true`, the SDK will throw a `MissingChainApiError` if an operation involves a chain that does not have a corresponding entry in `apiOverrides`. This behavior ensures that, in testing environments, the SDK does not fall back to production endpoints.
@@ -1339,9 +1341,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
   mode: "BATCH" | "BATCH_ALL" // Only in x-transfer-batch endpoint - Default as BATCH_ALL
 })
@@ -1363,13 +1365,13 @@ const response = await fetch("https://api.paraspell.xyz/v2/x-transfer", {
         to: "Ethereum",
         currency: {
           symbol: "USDC.e",
-          amount: "10000000"
+          amount: "10"
         },
         options: {
           development: true,
-          apiOverrides: {
+          apiOverrides: { // Only wss:// endpoints are accepted
             Hydration: "wss://hydration.ibp.network",
-            AssetHubPolkadot: "wss://dot-rpc.stakeworld.io/assethub"
+            AssetHubPolkadot: "wss://dot-rpc.stakeworld.io/assethub",
             BridgeHubPolkadot: "wss://sys.ibp.network/bridgehub-polkadot"
           }
         }
@@ -1405,9 +1407,8 @@ API allows you to use pre-derived accounts for testing (as sender or receiver ad
   The `apiOverrides` property is a map where:
   - **Keys** represent chain names (for example, `Hydration`, `BridgeHubPolkadot`)
   - **Values** are either:
-    - A WebSocket endpoint URL  
+    - A WebSocket endpoint URL (only `wss://` endpoints are accepted)  
     - An array of WebSocket endpoint URLs  
-    - An instantiated API client
 
 - **Development Mode**  
   When the development flag is set to `true`, the SDK will throw a `MissingChainApiError` if an operation involves a chain that does not have a corresponding entry in `apiOverrides`. This behavior ensures that, in testing environments, the SDK does not fall back to production endpoints.
@@ -1424,9 +1425,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
   mode: "BATCH" | "BATCH_ALL" // Only in x-transfer-batch endpoint - Default as BATCH_ALL
 })
@@ -1452,11 +1453,11 @@ const response = await fetch("https://api.paraspell.xyz/v2/sign-and-submit", {
         },
         options: {
           development: true, // Optional: Enforces overrides for all chains used
-          decimalAbstraction: true // Abstracts decimals, so 1 as input amount equals 10_000_000_000 if selected asset is DOT
-          xcmFormatCheck: true // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
-          apiOverrides: {
-            Hydration: "ws://127.0.0.1:8000", //Only works with locally launched chains (Eg. chopsticks)
-            Mythos: "ws://127.0.0.1:8001" //Only works with locally launched chains (Eg. chopsticks)
+          abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals, so 1 as input amount equals 10_000_000_000 if selected asset is DOT
+          xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
+          apiOverrides: { // Only wss:// endpoints are accepted
+            Hydration: "wss://127.0.0.1:8000", //Locally launched chain (Eg. chopsticks) exposed over wss://
+            Mythos: "wss://127.0.0.1:8001" //Locally launched chain (Eg. chopsticks) exposed over wss://
           }
         }
     })
@@ -1473,7 +1474,7 @@ The following endpoint is designed to retrieve your XCM fee at any cost, but fal
 
   - `from` (Inside JSON body): (required): Represents the Chain from which the assets will be transferred.
   - `to` (Inside JSON body): (required): Represents the Chain to which the assets will be transferred.
-  - `currency` (Inside JSON body): (required): Represents the asset being sent. It should be a string value.
+  - `currency` (Inside JSON body): (required): Represents the asset(s) being sent, including the amount (see currency spec options).
   - `recipient` (Inside JSON body): (required): Specifies the address of the recipient.
   - `sender` (Inside JSON body): (required): Specifies the address of the XCM sender.
 
@@ -1510,34 +1511,33 @@ hops - Always present - An array of chains that the transfer hops through (Empty
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount /*Use "ALL" to transfer everything*/} //Recommended
-{location: AssetLocationJson, amount: amount /*Use "ALL" to transfer everything*/} //Recommended 
-{location: Override('Custom Location'), amount: amount /*Use "ALL" to transfer everything*/} //Advanced override of asset registry
+{location: AssetLocationString, amount: amount} //Recommended
+{location: AssetLocationJson, amount: amount} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount /*Use "ALL" to transfer everything*/} // Not all chains register assets under IDs
+{id: currencyID, amount: amount} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: currencySymbol, amount: amount} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/}
+{symbol: {type: 'Native', value: 'currencySymbol'}, amount: amount}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}, amount: amount} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}, amount: amount} 
 ```
 
-Asset selection of multiple assets:
+Asset selection of multiple assets (requires `feeAsset` parameter, which must be one of the provided assets):
 ```ts
-[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount /*Use "ALL" to transfer everything*/}, {currencySelection}, ..]
+[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount}, {currencySelection, amount: amount}, ..]
 ```
 
   :::
@@ -1547,17 +1547,17 @@ Asset selection of multiple assets:
   You can use the following optional advanced settings by adding them as a parameter into the request body to further customize your calls:
 
 ```ts
-// Used when multiple assets are provided or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
+// Used when multiple assets are provided (required - must be one of the provided assets) or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
 feeAsset: {id: currencyID} | {symbol: currencySymbol} | {location: AssetLocationString | AssetLocationJson}
 swapOptions: {
-    currencyTo: CURRENCY_SPEC, //Refer to currency spec options above
-    // exchange: ['AssetHubPolkadotDex'], - Optional parameter - 'HydrationDex' | 'AcalaDex' | 'AssetHubPolkadotDex' | ...
+    currencyTo: {currencySelection}, //Refer to currency spec options above (without amount)
+    // exchange: ['AssetHubPolkadot'], - Optional parameter - 'Hydration' | 'Acala' | 'AssetHubPolkadot' | ...
     // slippage: 1, - Optional - 1 by default
-    // evmSenderAddress: '0x000', - Optional parameter when origin CHAIN is EVM based (Required with evmSigner)
+    // evmSenderAddress: '0x000', - Optional parameter when origin chain is EVM based
 },  
 
 //If enabled it disables fallback to payment info if dryrun fails only returning dryrun error but no fees.
-disableFallback: "True" 
+disableFallback: true
 ```
   
   :::
@@ -1572,9 +1572,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
   mode: "BATCH" | "BATCH_ALL" // Only in x-transfer-batch endpoint - Default as BATCH_ALL
 })
@@ -1593,7 +1593,7 @@ const response = await fetch("https://api.paraspell.xyz/v2/xcm-fee", {
         from: "Chain", // Replace "Chain" with sender Chain, e.g., "Acala"
         to: "Chain",   // Replace "Chain" with destination Chain, e.g., "Hydration" or custom Location
         currency: { currencySpec }, // Refer to currency spec options above
-        recipient: "Address" // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format)
+        recipient: "Address", // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format)
         sender: "Address" // Replace "Address" with sender wallet address (In AccountID32 or AccountKey20 Format) 
     })
 });
@@ -1608,7 +1608,7 @@ The following queries allow you to query XCM fee from the origin chain. The quer
 
   - `from` (Inside JSON body): (required): Represents the Chain from which the assets will be transferred.
   - `to` (Inside JSON body): (required): Represents the Chain to which the assets will be transferred.
-  - `currency` (Inside JSON body): (required): Represents the asset being sent. It should be a string value.
+  - `currency` (Inside JSON body): (required): Represents the asset(s) being sent, including the amount (see currency spec options).
   - `recipient` (Inside JSON body): (required): Specifies the address of the recipient.
   - `sender` (Inside JSON body): (required): Specifies the address of the XCM sender.
 
@@ -1642,34 +1642,33 @@ origin - Always present
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount /*Use "ALL" to transfer everything*/} //Recommended
-{location: AssetLocationJson, amount: amount /*Use "ALL" to transfer everything*/} //Recommended 
-{location: Override('Custom Location'), amount: amount /*Use "ALL" to transfer everything*/} //Advanced override of asset registry
+{location: AssetLocationString, amount: amount} //Recommended
+{location: AssetLocationJson, amount: amount} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount /*Use "ALL" to transfer everything*/} // Not all chains register assets under IDs
+{id: currencyID, amount: amount} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: currencySymbol, amount: amount} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/}
+{symbol: {type: 'Native', value: 'currencySymbol'}, amount: amount}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}, amount: amount} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}, amount: amount} 
 ```
 
-Asset selection of multiple assets:
+Asset selection of multiple assets (requires `feeAsset` parameter, which must be one of the provided assets):
 ```ts
-[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount /*Use "ALL" to transfer everything*/}, {currencySelection}, ..]
+[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount}, {currencySelection, amount: amount}, ..]
 ```
 
 :::
@@ -1679,11 +1678,8 @@ Asset selection of multiple assets:
   You can use the following optional advanced settings by adding them as a parameter into the request body to further customize your calls:
 
 ```ts
-// Used when multiple assets are provided or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
+// Used when multiple assets are provided (required - must be one of the provided assets) or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
 feeAsset: {id: currencyID} | {symbol: currencySymbol} | {location: AssetLocationString | AssetLocationJson}
-
-//If enabled it disables fallback to payment info if dryrun fails only returning dryrun error but no fees.
-disableFallback: "True" 
 ```
   
 :::
@@ -1698,9 +1694,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
   mode: "BATCH" | "BATCH_ALL" // Only in x-transfer-batch endpoint - Default as BATCH_ALL
 })
@@ -1719,7 +1715,7 @@ const response = await fetch("https://api.paraspell.xyz/v2/origin-xcm-fee", {
         from: "Chain", // Replace "Chain" with sender Chain, e.g., "Acala"
         to: "Chain",   // Replace "Chain" with destination Chain, e.g., "Hydration" or custom Location
         currency: { currencySpec }, // Refer to currency spec options above
-        recipient: "Address" // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format)
+        recipient: "Address", // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format)
         sender: "Address" // Replace "Address" with sender wallet address (In AccountID32 or AccountKey20 Format) 
     })
 });
@@ -1734,7 +1730,7 @@ To comprehensively assess whether a message will execute successfully without fa
 
   - `from` (Inside JSON body): (required): Represents the Chain from which the assets will be transferred.
   - `to` (Inside JSON body): (required): Represents the Chain to which the assets will be transferred.
-  - `currency` (Inside JSON body): (required): Represents the asset being sent. It should be a string value.
+  - `currency` (Inside JSON body): (required): Represents the asset(s) being sent, including the amount (see currency spec options).
   - `recipient` (Inside JSON body): (required): Specifies the address of the recipient.
   - `sender` (Inside JSON body): (required): Specifies the address of the sender (Origin chain one).
 
@@ -1771,34 +1767,33 @@ hops - Always present - An array of chains that the transfer hops through (Empty
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount /*Use "ALL" to transfer everything*/} //Recommended
-{location: AssetLocationJson, amount: amount /*Use "ALL" to transfer everything*/} //Recommended 
-{location: Override('Custom Location'), amount: amount /*Use "ALL" to transfer everything*/} //Advanced override of asset registry
+{location: AssetLocationString, amount: amount} //Recommended
+{location: AssetLocationJson, amount: amount} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount /*Use "ALL" to transfer everything*/} // Not all chains register assets under IDs
+{id: currencyID, amount: amount} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: currencySymbol, amount: amount} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/}
+{symbol: {type: 'Native', value: 'currencySymbol'}, amount: amount}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}, amount: amount} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}, amount: amount} 
 ```
 
-Asset selection of multiple assets:
+Asset selection of multiple assets (requires `feeAsset` parameter, which must be one of the provided assets):
 ```ts
-[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount /*Use "ALL" to transfer everything*/}, {currencySelection}, ..]
+[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount}, {currencySelection, amount: amount}, ..]
 ```
 
   :::
@@ -1808,7 +1803,7 @@ Asset selection of multiple assets:
   You can use the following optional advanced settings by adding them as a parameter into the request body to further customize your calls:
 
 ```ts
-// Used when multiple assets are provided or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
+// Used when multiple assets are provided (required - must be one of the provided assets) or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
 feeAsset: {id: currencyID} | {symbol: currencySymbol} | {location: AssetLocationString | AssetLocationJson}
 ```
   
@@ -1824,9 +1819,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
   mode: "BATCH" | "BATCH_ALL" // Only in x-transfer-batch endpoint - Default as BATCH_ALL
 })
@@ -1836,18 +1831,19 @@ options: ({
 
 **Example of request:**
 ```ts
-const response = await fetch(
-  'https://api.paraspell.xyz/v2/transfer-info' , {
+const response = await fetch('https://api.paraspell.xyz/v2/transfer-info', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
-  },  
+  },
+  body: JSON.stringify({
     from: 'Chain', // Replace "Chain" with sender Chain or Relay chain, e.g., "Acala"
     to: 'Chain', // Replace "Chain" with destination Chain or Relay chain, e.g., "Hydration" or custom Location
     currency: { currencySpec }, // Refer to currency spec options above
     recipient: 'Address', // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format) or custom Location
     sender: 'Address' //Replace "Address" with sender address from origin chain
   }),
+});
 ```
 
 ## Transferable amount
@@ -1859,7 +1855,7 @@ To retrieve information on how much of the selected currency can be transferred 
 
   - `from` (Inside JSON body): (required): Represents the Chain from which the assets will be transferred.
   - `to` (Inside JSON body): (required): Represents the Chain to which the assets will be transferred.
-  - `currency` (Inside JSON body): (required): Represents the asset being sent. It should be a string value.
+  - `currency` (Inside JSON body): (required): Represents the asset(s) being sent, including the amount (see currency spec options).
   - `recipient` (Inside JSON body): (required): Specifies the address of the recipient.
   - `sender` (Inside JSON body): (required): Specifies the address of the sender (Origin chain one).
 
@@ -1903,34 +1899,33 @@ max(balance - existentialDeposit - originFee, 0)
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount /*Use "ALL" to transfer everything*/} //Recommended
-{location: AssetLocationJson, amount: amount /*Use "ALL" to transfer everything*/} //Recommended 
-{location: Override('Custom Location'), amount: amount /*Use "ALL" to transfer everything*/} //Advanced override of asset registry
+{location: AssetLocationString, amount: amount} //Recommended
+{location: AssetLocationJson, amount: amount} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount /*Use "ALL" to transfer everything*/} // Not all chains register assets under IDs
+{id: currencyID, amount: amount} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: currencySymbol, amount: amount} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/}
+{symbol: {type: 'Native', value: 'currencySymbol'}, amount: amount}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}, amount: amount} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}, amount: amount} 
 ```
 
-Asset selection of multiple assets:
+Asset selection of multiple assets (requires `feeAsset` parameter, which must be one of the provided assets):
 ```ts
-[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount /*Use "ALL" to transfer everything*/}, {currencySelection}, ..]
+[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount}, {currencySelection, amount: amount}, ..]
 ```
 
   :::
@@ -1940,13 +1935,13 @@ Asset selection of multiple assets:
   You can use the following optional advanced settings by adding them as a parameter into the request body to further customize your calls:
 
 ```ts
-// Used when multiple assets are provided or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
+// Used when multiple assets are provided (required - must be one of the provided assets) or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
 feeAsset: {id: currencyID} | {symbol: currencySymbol} | {location: AssetLocationString | AssetLocationJson}
 swapOptions: {
-    currencyTo: CURRENCY_SPEC, //Refer to currency spec options above
-    // exchange: ['AssetHubPolkadotDex'], - Optional parameter - 'HydrationDex' | 'AcalaDex' | 'AssetHubPolkadotDex' | ...
+    currencyTo: {currencySelection}, //Refer to currency spec options above (without amount)
+    // exchange: ['AssetHubPolkadot'], - Optional parameter - 'Hydration' | 'Acala' | 'AssetHubPolkadot' | ...
     // slippage: 1, - Optional - 1 by default
-    // evmSenderAddress: '0x000', - Optional parameter when origin CHAIN is EVM based (Required with evmSigner)
+    // evmSenderAddress: '0x000', - Optional parameter when origin chain is EVM based
 },
 ```
   
@@ -1962,9 +1957,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
   mode: "BATCH" | "BATCH_ALL" // Only in x-transfer-batch endpoint - Default as BATCH_ALL
 })
@@ -1974,18 +1969,19 @@ options: ({
 
 **Example of request:**
 ```ts
-const response = await fetch(
-  'https://api.paraspell.xyz/v2/transferable-amount' , {
+const response = await fetch('https://api.paraspell.xyz/v2/transferable-amount', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
-  },  
+  },
+  body: JSON.stringify({
     from: 'Chain', // Replace "Chain" with sender Chain or Relay chain, e.g., "Acala"
     to: 'Chain', // Replace "Chain" with destination Chain or Relay chain, e.g., "Hydration" or custom Location
     currency: { currencySpec }, // Refer to currency spec options above
     recipient: 'Address', // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format) or custom Location
     sender: 'Address' //Replace "Address" with sender address from origin chain
   }),
+});
 ```
 
 ## Minimal transferable amount
@@ -1997,7 +1993,7 @@ You can use the minimal transferable balance to retrieve the minimum amount of t
 
   - `from` (Inside JSON body): (required): Represents the Chain from which the assets will be transferred.
   - `to` (Inside JSON body): (required): Represents the Chain to which the assets will be transferred.
-  - `currency` (Inside JSON body): (required): Represents the asset being sent. It should be a string value.
+  - `currency` (Inside JSON body): (required): Represents the asset(s) being sent, including the amount (see currency spec options).
   - `recipient` (Inside JSON body): (required): Specifies the address of the recipient.
   - `sender` (Inside JSON body): (required): Specifies the address of the sender (Origin chain one).
 
@@ -2060,34 +2056,33 @@ Every term below is expressed in the asset actually being transferred, and each 
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount /*Use "ALL" to transfer everything*/} //Recommended
-{location: AssetLocationJson, amount: amount /*Use "ALL" to transfer everything*/} //Recommended 
-{location: Override('Custom Location'), amount: amount /*Use "ALL" to transfer everything*/} //Advanced override of asset registry
+{location: AssetLocationString, amount: amount} //Recommended
+{location: AssetLocationJson, amount: amount} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount /*Use "ALL" to transfer everything*/} // Not all chains register assets under IDs
+{id: currencyID, amount: amount} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: currencySymbol, amount: amount} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/}
+{symbol: {type: 'Native', value: 'currencySymbol'}, amount: amount}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}, amount: amount} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}, amount: amount} 
 ```
 
-Asset selection of multiple assets:
+Asset selection of multiple assets (requires `feeAsset` parameter, which must be one of the provided assets):
 ```ts
-[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount /*Use "ALL" to transfer everything*/}, {currencySelection}, ..]
+[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount}, {currencySelection, amount: amount}, ..]
 ```
 
   :::
@@ -2097,13 +2092,13 @@ Asset selection of multiple assets:
   You can use the following optional advanced settings by adding them as a parameter into the request body to further customize your calls:
 
 ```ts
-// Used when multiple assets are provided or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
+// Used when multiple assets are provided (required - must be one of the provided assets) or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
 feeAsset: {id: currencyID} | {symbol: currencySymbol} | {location: AssetLocationString | AssetLocationJson}
 swapOptions: {
-    currencyTo: CURRENCY_SPEC, //Refer to currency spec options above
-    // exchange: ['AssetHubPolkadotDex'], - Optional parameter - 'HydrationDex' | 'AcalaDex' | 'AssetHubPolkadotDex' | ...
+    currencyTo: {currencySelection}, //Refer to currency spec options above (without amount)
+    // exchange: ['AssetHubPolkadot'], - Optional parameter - 'Hydration' | 'Acala' | 'AssetHubPolkadot' | ...
     // slippage: 1, - Optional - 1 by default
-    // evmSenderAddress: '0x000', - Optional parameter when origin CHAIN is EVM based (Required with evmSigner)
+    // evmSenderAddress: '0x000', - Optional parameter when origin chain is EVM based
 },
 ```
   
@@ -2119,9 +2114,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
   mode: "BATCH" | "BATCH_ALL" // Only in x-transfer-batch endpoint - Default as BATCH_ALL
 })
@@ -2131,18 +2126,19 @@ options: ({
 
 **Example of request:**
 ```ts
-const response = await fetch(
-  'https://api.paraspell.xyz/v2/min-transferable-amount' , {
+const response = await fetch('https://api.paraspell.xyz/v2/min-transferable-amount', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
-  },  
+  },
+  body: JSON.stringify({
     from: 'Chain', // Replace "Chain" with sender Chain or Relay chain, e.g., "Acala"
     to: 'Chain', // Replace "Chain" with destination Chain or Relay chain, e.g., "Hydration" or custom Location
     currency: { currencySpec }, // Refer to currency spec options above
     recipient: 'Address', // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format) or custom Location
     sender: 'Address' //Replace "Address" with sender address from origin chain
   }),
+});
 ```
 
 ## Predicted received amount
@@ -2154,7 +2150,7 @@ You can predict the amount to be received on destination, granted, that the dest
 
   - `from` (Inside JSON body): (required): Represents the Chain from which the assets will be transferred.
   - `to` (Inside JSON body): (required): Represents the Chain to which the assets will be transferred.
-  - `currency` (Inside JSON body): (required): Represents the asset being sent. It should be a string value.
+  - `currency` (Inside JSON body): (required): Represents the asset(s) being sent, including the amount (see currency spec options).
   - `recipient` (Inside JSON body): (required): Specifies the address of the recipient.
   - `sender` (Inside JSON body): (required): Specifies the address of the sender (Origin chain one).
 
@@ -2180,34 +2176,33 @@ You can predict the amount to be received on destination, granted, that the dest
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount /*Use "ALL" to transfer everything*/} //Recommended
-{location: AssetLocationJson, amount: amount /*Use "ALL" to transfer everything*/} //Recommended 
-{location: Override('Custom Location'), amount: amount /*Use "ALL" to transfer everything*/} //Advanced override of asset registry
+{location: AssetLocationString, amount: amount} //Recommended
+{location: AssetLocationJson, amount: amount} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount /*Use "ALL" to transfer everything*/} // Not all chains register assets under IDs
+{id: currencyID, amount: amount} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: currencySymbol, amount: amount} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/}
+{symbol: {type: 'Native', value: 'currencySymbol'}, amount: amount}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}, amount: amount} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}, amount: amount} 
 ```
 
-Asset selection of multiple assets:
+Asset selection of multiple assets (requires `feeAsset` parameter, which must be one of the provided assets):
 ```ts
-[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount /*Use "ALL" to transfer everything*/}, {currencySelection}, ..]
+[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount}, {currencySelection, amount: amount}, ..]
 ```
 
   :::
@@ -2217,7 +2212,7 @@ Asset selection of multiple assets:
   You can use the following optional advanced settings by adding them as a parameter into the request body to further customize your calls:
 
 ```ts
-// Used when multiple assets are provided or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
+// Used when multiple assets are provided (required - must be one of the provided assets) or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
 feeAsset: {id: currencyID} | {symbol: currencySymbol} | {location: AssetLocationString | AssetLocationJson}
 ```
   
@@ -2233,9 +2228,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
 })
 ```
@@ -2244,18 +2239,19 @@ options: ({
 
 **Example of request:**
 ```ts
-const response = await fetch(
-  'https://api.paraspell.xyz/v2/receivable-amount' , {
+const response = await fetch('https://api.paraspell.xyz/v2/receivable-amount', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
-  },  
+  },
+  body: JSON.stringify({
     from: 'Chain', // Replace "Chain" with sender Chain or Relay chain, e.g., "Acala"
     to: 'Chain', // Replace "Chain" with destination Chain or Relay chain, e.g., "Hydration" or custom Location
     currency: { currencySpec }, // Refer to currency spec options above
     recipient: 'Address', // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format) or custom Location
     sender: 'Address' //Replace "Address" with sender address from origin chain
   }),
+});
 ```
 
 ## Verify ED on destination
@@ -2267,7 +2263,7 @@ To retrieve information on whether the selected currency from a specific account
 
   - `from` (Inside JSON body): (required): Represents the Chain from which the assets will be transferred.
   - `to` (Inside JSON body): (required): Represents the Chain to which the assets will be transferred.
-  - `currency` (Inside JSON body): (required): Represents the asset being sent. It should be a string value.
+  - `currency` (Inside JSON body): (required): Represents the asset(s) being sent, including the amount (see currency spec options).
   - `recipient` (Inside JSON body): (required): Specifies the address of the recipient.
   - `sender` (Inside JSON body): (required): Specifies the address of the sender (Origin chain one).
 
@@ -2310,34 +2306,33 @@ This query checks whether, after fees are taken out on arrival, the recipient en
 
 Asset selection by location:
 ```ts
-{location: AssetLocationString, amount: amount /*Use "ALL" to transfer everything*/} //Recommended
-{location: AssetLocationJson, amount: amount /*Use "ALL" to transfer everything*/} //Recommended 
-{location: Override('Custom Location'), amount: amount /*Use "ALL" to transfer everything*/} //Advanced override of asset registry
+{location: AssetLocationString, amount: amount} //Recommended
+{location: AssetLocationJson, amount: amount} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount /*Use "ALL" to transfer everything*/} // Not all chains register assets under IDs
+{id: currencyID, amount: amount} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: currencySymbol, amount: amount} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/}
+{symbol: {type: 'Native', value: 'currencySymbol'}, amount: amount}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}, amount: amount} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}, amount: amount} 
 ```
 
-Asset selection of multiple assets:
+Asset selection of multiple assets (requires `feeAsset` parameter, which must be one of the provided assets):
 ```ts
-[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount /*Use "ALL" to transfer everything*/}, {currencySelection}, ..]
+[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount}, {currencySelection, amount: amount}, ..]
 ```
 
   :::
@@ -2347,7 +2342,7 @@ Asset selection of multiple assets:
   You can use the following optional advanced settings by adding them as a parameter into the request body to further customize your calls:
 
 ```ts
-// Used when multiple assets are provided or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
+// Used when multiple assets are provided (required - must be one of the provided assets) or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
 feeAsset: {id: currencyID} | {symbol: currencySymbol} | {location: AssetLocationString | AssetLocationJson}
 ```
   
@@ -2363,9 +2358,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
   mode: "BATCH" | "BATCH_ALL" // Only in x-transfer-batch endpoint - Default as BATCH_ALL
 })
@@ -2375,18 +2370,19 @@ options: ({
      
 **Example of request:**
 ```ts
-const response = await fetch(
-  'https://api.paraspell.xyz/v2/verify-ed-on-destination' , {
+const response = await fetch('https://api.paraspell.xyz/v2/verify-ed-on-destination', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
-  },  
+  },
+  body: JSON.stringify({
     from: 'Chain', // Replace "Chain" with sender Chain or Relay chain, e.g., "Acala"
     to: 'Chain', // Replace "Chain" with destination Chain or Relay chain, e.g., "Hydration" or custom Location
     currency: { currencySpec }, // Refer to currency spec options above
     recipient: 'Address', // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format) or custom Location
     sender: 'Address' //Replace "Address" with sender address from origin chain
   }),
+});
 ```
 
 ## Best amount out
@@ -2398,7 +2394,7 @@ The following endpoint gives you the best amount out for a specific DEX. Only wo
 
   - `from` (Inside JSON body): (required): Represents the Chain from which the assets will be transferred.
   - `to` (Inside JSON body): (required): Represents the Chain to which the assets will be transferred.
-  - `currency` (Inside JSON body): (required): Represents the asset being sent. It should be a string value.
+  - `currency` (Inside JSON body): (required): Represents the asset(s) being sent, including the amount (see currency spec options).
   - `recipient` (Inside JSON body): (required): Specifies the address of the recipient.
   - `sender` (Inside JSON body): (required): Specifies the address of the sender (Origin chain one).
   - `swapOptions` (Inside JSON body): (required): Specifies the currency to swap to.
@@ -2439,29 +2435,28 @@ This query will calculate the minimal transferable balance using the following f
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount /*Use "ALL" to transfer everything*/} //Recommended
-{location: AssetLocationJson, amount: amount /*Use "ALL" to transfer everything*/} //Recommended 
-{location: Override('Custom Location'), amount: amount /*Use "ALL" to transfer everything*/} //Advanced override of asset registry
+{location: AssetLocationString, amount: amount} //Recommended
+{location: AssetLocationJson, amount: amount} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount /*Use "ALL" to transfer everything*/} // Not all chains register assets under IDs
+{id: currencyID, amount: amount} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: currencySymbol, amount: amount} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/}
+{symbol: {type: 'Native', value: 'currencySymbol'}, amount: amount}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}, amount: amount} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount /*Use "ALL" to transfer everything*/} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}, amount: amount} 
 ```
 
   :::
@@ -2471,7 +2466,7 @@ Asset selection by asset Symbol:
   You can use the following optional advanced settings by adding them as a parameter into the request body to further customize your calls:
 
 ```ts
-// Used when multiple assets are provided or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
+// Used when multiple assets are provided (required - must be one of the provided assets) or when (origin === AssetHubPolkadot | Hydration) - This will allow for custom fee asset on origin.
 feeAsset: {id: currencyID} | {symbol: currencySymbol} | {location: AssetLocationString | AssetLocationJson}
 ```
   
@@ -2487,9 +2482,9 @@ options: ({
   abstractDecimals: true, // TURNED ON BY DEFAULT Abstracts decimals from amount - so 1 in amount for DOT equals 10_000_000_000 
   xcmFormatCheck: true, // Dryruns each call under the hood with dryrun bypass to confirm message passes with fictional balance
   apiOverrides: {
-    Hydration: // ws_url | [ws_url, ws_url,..]
-    AssetHubPolkadot: // ws_url | [ws_url, ws_url,..]
-    BridgeHubPolkadot: // ws_url | [ws_url, ws_url,..]
+    Hydration: // wss_url | [wss_url, wss_url,..]
+    AssetHubPolkadot: // wss_url | [wss_url, wss_url,..]
+    BridgeHubPolkadot: // wss_url | [wss_url, wss_url,..]
   },
 })
 ```
@@ -2498,24 +2493,25 @@ options: ({
 
 **Example of request:**
 ```ts
-const response = await fetch(
-  'https://api.paraspell.xyz/v2/best-amount-out' , {
+const response = await fetch('https://api.paraspell.xyz/v2/best-amount-out', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
-  },  
+  },
+  body: JSON.stringify({
     from: 'Chain', // Replace "Chain" with sender Chain or Relay chain, e.g., "Acala"
     to: 'Chain', // Replace "Chain" with destination Chain or Relay chain, e.g., "Hydration" or custom Location
     currency: { currencySpec }, // Refer to currency spec options above
     recipient: 'Address', // Replace "Address" with destination wallet address (In AccountID32 or AccountKey20 Format) or custom Location
     sender: 'Address', //Replace "Address" with sender address from origin chain
     swapOptions: {
-      currencyTo: CURRENCY_SPEC, //Refer to currency spec options above
-      // exchange: ['AssetHubPolkadotDex'], - Optional parameter - 'HydrationDex' | 'AcalaDex' | 'AssetHubPolkadotDex' | ...
+      currencyTo: {currencySelection}, //Refer to currency spec options above (without amount)
+      // exchange: ['AssetHubPolkadot'], - Optional parameter - 'Hydration' | 'Acala' | 'AssetHubPolkadot' | ...
       // slippage: 1, - Optional - 1 by default
-      // evmSenderAddress: '0x000', - Optional parameter when origin CHAIN is EVM based (Required with evmSigner)
+      // evmSenderAddress: '0x000', - Optional parameter when origin chain is EVM based
     },
   }),
+});
 ```
 
 ## SS58 Address conversion
@@ -2526,7 +2522,7 @@ The following functionality allows you to convert any SS58 address to a Chain-sp
   ::: details Parameters
 
   - `chain` (query parameter): Specifies the name of the Chain.
-  - `recipient` (query parameter): Specifies the SS58 Address.
+  - `address` (query parameter): Specifies the SS58 Address.
 
   :::
 
@@ -2589,7 +2585,7 @@ const response = await fetch('https://api.paraspell.xyz/v2/swap/supported-assets
 ### Supported assets for currency to
 The following endpoint allows you to query the supported assets for the destination currency when performing a swap.
 
- **Endpoint**: `GET /v2/swap/supported-assets-from?exchange=:exchange&to=:chain`
+ **Endpoint**: `GET /v2/swap/supported-assets-to?exchange=:exchange&to=:chain`
 
   ::: details Parameters
   - `to` (query parameter): Optional - destination chain.
@@ -2607,7 +2603,7 @@ The following endpoint allows you to query the supported assets for the destinat
 
 **Example of request:**
 ```ts
-const response = await fetch('https://api.paraspell.xyz/v2/swap/supported-assets-from?exchange=:exchange&to=:chain');
+const response = await fetch('https://api.paraspell.xyz/v2/swap/supported-assets-to?exchange=:exchange&to=:chain');
 ```
 
 ## Asset queries
@@ -2617,7 +2613,7 @@ This functionality allows you to perform various asset queries with compatible C
 
 ```ts
 const response = await fetch(
-    "https://api.paraspell.xyz/v2/assets/<action>" + //Replace "action" with your desired action, e.g. "Acala/native" 
+    "https://api.paraspell.xyz/v2/assets/<action>" //Replace "action" with your desired action, e.g. "Acala/native" 
 );
 
 console.log(response) //use response data as necessary
@@ -2638,34 +2634,28 @@ This query is only informative. It checks whether the asset is supported on the 
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount} //Recommended
-{location: AssetLocationJson, amount: amount} //Recommended 
-{location: Override('Custom Location'), amount: amount} //Advanced override of asset registry
+{location: AssetLocationString} //Recommended
+{location: AssetLocationJson} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount} // Not all chains register assets under IDs
+{id: currencyID} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount} 
+{symbol: currencySymbol} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount}
+{symbol: {type: 'Native', value: 'currencySymbol'}}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount} 
-```
-
-Asset selection of multiple assets:
-```ts
-[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount}, {currencySelection}, ..]
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}} 
 ```
 
 :::
@@ -2693,7 +2683,7 @@ const response = await fetch("https://api.paraspell.xyz/v2/assets/:chain/support
         'Content-Type': 'application/json'
     },
     body: JSON.stringify({
-        currency: {currency spec} //Refer to currency spec options above
+        currency: {currencySpec}, //Refer to currency spec options above
     })
 });
 ```
@@ -2709,34 +2699,28 @@ The following endpoint allows you to query the asset reserve for a specific asse
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount} //Recommended
-{location: AssetLocationJson, amount: amount} //Recommended 
-{location: Override('Custom Location'), amount: amount} //Advanced override of asset registry
+{location: AssetLocationString} //Recommended
+{location: AssetLocationJson} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount} // Not all chains register assets under IDs
+{id: currencyID} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount} 
+{symbol: currencySymbol} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount}
+{symbol: {type: 'Native', value: 'currencySymbol'}}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount} 
-```
-
-Asset selection of multiple assets:
-```ts
-[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount}, {currencySelection}, ..]
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}} 
 ```
 
 :::
@@ -2764,7 +2748,7 @@ const response = await fetch("https://api.paraspell.xyz/v2/assets/:chain/reserve
         'Content-Type': 'application/json'
     },
     body: JSON.stringify({
-        currency: {currency spec} //Refer to currency spec options above
+        currency: {currencySpec}, //Refer to currency spec options above
     })
 });
 ```
@@ -2777,16 +2761,15 @@ The following endpoint allows you to query the asset balance on a specific chain
   ::: details Parameters
 
   - `chain` (Path parameter): Specifies the name of the Chain.
-  - `recipient` (Inside JSON body): (required): Specifies the address of the account.
-  - `currency` (Inside JSON body): (required): Specifies the currency to query.
+  - `address` (Inside JSON body): (required): Specifies the address of the account.
+  - `currency` (Inside JSON body): (optional): Specifies the currency to query. Native asset of the chain is used when not provided.
 
   :::
 
   ::: details Errors
 
   - `400`  (Bad request exception) - Returned when parameter 'chain' is not provided
-  - `400`  (Bad request exception) - Returned when body parameter 'recipient' is not provided
-  - `400`  (Bad request exception) - Returned when body parameter 'currency' is not provided
+  - `400`  (Bad request exception) - Returned when body parameter 'address' is not provided
   - `500`  (Internal server error) - Returned when an unknown error has occurred. In this case please open an issue.
     
   :::
@@ -2797,34 +2780,28 @@ The following endpoint allows you to query the asset balance on a specific chain
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount} //Recommended
-{location: AssetLocationJson, amount: amount} //Recommended 
-{location: Override('Custom Location'), amount: amount} //Advanced override of asset registry
+{location: AssetLocationString} //Recommended
+{location: AssetLocationJson} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount} // Not all chains register assets under IDs
+{id: currencyID} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount} 
+{symbol: currencySymbol} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount}
+{symbol: {type: 'Native', value: 'currencySymbol'}}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount} 
-```
-
-Asset selection of multiple assets:
-```ts
-[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount}, {currencySelection}, ..]
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}} 
 ```
 
 :::
@@ -2832,14 +2809,14 @@ Asset selection of multiple assets:
 
 **Example of request:**
 ```ts
-const response = await fetch("https://api.paraspell.xyz/v2/balance/:chain/asset", {
+const response = await fetch("https://api.paraspell.xyz/v2/balance/:chain", {
     method: 'POST',
     headers: {
         'Content-Type': 'application/json'
     },
     body: JSON.stringify({
-        recipient: "Address" // Replace "Address" with wallet address (In AccountID32 or AccountKey20 Format) 
-        currency: {currencySpec}, // Refer to currency spec options above
+        address: "Address", // Replace "Address" with wallet address (In AccountID32 or AccountKey20 Format)
+        currency: {currencySpec}, // Refer to currency spec options above - Optional, native asset of the chain is used when not provided
     })
 });
 ```
@@ -2852,14 +2829,13 @@ The following endpoint allows you to query the existential deposit for currency 
   ::: details Parameters
 
   - `chain` (Path parameter): Specifies the name of the Chain.
-  - `currency` (Inside JSON body): (required): Specifies the currency to query.
+  - `currency` (Inside JSON body): (optional): Specifies the currency to query. Native asset of the chain is used when not provided.
 
   :::
 
   ::: details Errors
 
   - `400`  (Bad request exception) - Returned when parameter 'chain' is not provided
-  - `400`  (Bad request exception) - Returned when body parameter 'currency' is not provided
   - `500`  (Internal server error) - Returned when an unknown error has occurred. In this case please open an issue.
 
   :::
@@ -2870,34 +2846,28 @@ The following endpoint allows you to query the existential deposit for currency 
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount} //Recommended
-{location: AssetLocationJson, amount: amount} //Recommended 
-{location: Override('Custom Location'), amount: amount} //Advanced override of asset registry
+{location: AssetLocationString} //Recommended
+{location: AssetLocationJson} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount} // Not all chains register assets under IDs
+{id: currencyID} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount} 
+{symbol: currencySymbol} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount}
+{symbol: {type: 'Native', value: 'currencySymbol'}}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount} 
-```
-
-Asset selection of multiple assets:
-```ts
-[{currencySelection /*for example symbol: symbol or id: id, or location: location*/, amount: amount}, {currencySelection}, ..]
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}} 
 ```
 
  :::
@@ -2911,7 +2881,7 @@ const response = await fetch("https://api.paraspell.xyz/v2/balance/:chain/existe
         'Content-Type': 'application/json'
     },
     body: JSON.stringify({
-        currency: {CurrencySpec} // Refer to currency spec options above
+        currency: {currencySpec} // Refer to currency spec options above - Optional, native asset of the chain is used when not provided
     })
 });
 ```
@@ -2986,29 +2956,28 @@ The following endpoint retrieves asset location from the asset ID or asset symbo
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount} //Recommended
-{location: AssetLocationJson, amount: amount} //Recommended 
-{location: Override('Custom Location'), amount: amount} //Advanced override of asset registry
+{location: AssetLocationString} //Recommended
+{location: AssetLocationJson} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount} // Not all chains register assets under IDs
+{id: currencyID} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount} 
+{symbol: currencySymbol} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount}
+{symbol: {type: 'Native', value: 'currencySymbol'}}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}} 
 ```
 
  :::
@@ -3027,8 +2996,8 @@ const response = await fetch("https://api.paraspell.xyz/v2/assets/:chain/locatio
 });
 ```
 
-### Query asset Location
-The following endpoint retrieves asset location from the asset ID or asset symbol.
+### Query asset info
+The following endpoint finds out whether the asset is registered on the chain and returns its entire parameters. If not found, returns null.
 
 **Endpoint**: `POST /v2/assets/:chain/asset-info`
 
@@ -3055,29 +3024,28 @@ The following endpoint retrieves asset location from the asset ID or asset symbo
 
 Asset selection by Location:
 ```ts
-{location: AssetLocationString, amount: amount} //Recommended
-{location: AssetLocationJson, amount: amount} //Recommended 
-{location: Override('Custom Location'), amount: amount} //Advanced override of asset registry
+{location: AssetLocationString} //Recommended
+{location: AssetLocationJson} //Recommended 
 ```
 
 Asset selection by asset ID:
 ```ts
-{id: currencyID, amount: amount} // Not all chains register assets under IDs
+{id: currencyID} // Not all chains register assets under IDs
 ```
 
 Asset selection by asset Symbol:
 ```ts
 // For basic symbol selection
-{symbol: currencySymbol, amount: amount} 
+{symbol: currencySymbol} 
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains native assets
-{symbol: {type: Native, value: 'currencySymbol'}, amount: amount}
+{symbol: {type: 'Native', value: 'currencySymbol'}}
 
 // Used when multiple assets under same symbol are registered, this selection will prefer chains foreign assets
-{symbol: {type: Foreign, value: 'currencySymbol'}, amount: amount} 
+{symbol: {type: 'Foreign', value: 'currencySymbol'}} 
 
 // Used when multiple foreign assets under same symbol are registered, this selection will prefer selected abstract asset (They are given as option when error is displayed)
-{symbol: {type: ForeignAbstract, value: 'currencySymbol'}, amount: amount} 
+{symbol: {type: 'ForeignAbstract', value: 'currencySymbol'}} 
 ```
 
  :::
@@ -3091,8 +3059,8 @@ const response = await fetch("https://api.paraspell.xyz/v2/assets/:chain/asset-i
         'Content-Type': 'application/json'
     },
     body: JSON.stringify({
-        currency: "Currency" //Replace "Currency" with {id: currencyID} | {symbol: currencySymbol} | {"symbol": {"type": "Native","value": "currencySymbol"} | {"symbol": {"type": "Foreign","value": "currencySymbol"} | {"symbol": {"type": "ForeignAbstract","value": "currencySymbolAlias"}
-        destination?: "CHAIN"
+        currency: {currencySpec}, // Refer to currency spec options above
+        //destination: "Chain" // Optional parameter - Replace "Chain" with destination Chain (used when Ethereum is chosen as destination)
     })
 });
 ```
@@ -3196,8 +3164,8 @@ The following endpoint retrieves assets supported by both chains.
 
   ::: details Parameters
 
-  - `origin` (path parameter): Specifies the name of the Chain.
-  - `destination` (path parameter): Specifies the name of the Chain.
+  - `origin` (query parameter): Specifies the name of the Chain.
+  - `destination` (query parameter): Specifies the name of the Chain.
 
   :::
 
@@ -3260,18 +3228,20 @@ const response = await fetch("https://api.paraspell.xyz/v2/chains/Acala/para-id"
 ```
 
 ### Query Chain name
-The following endpoint retrieves the Chain's name from the Chain's ID. (Options for ecosystem - Polkadot, Kusama, Paseo, Westend, Ethereum)
+The following endpoint retrieves the Chain's name from the Chain's ID. (Options for ecosystem - Polkadot, Kusama, Paseo, Westend)
 
 **Endpoint**: `GET /v2/chains/:paraId?ecosystem=eco`
 
   ::: details Parameters
 
   - `paraId` (path parameter): Specifies the Chain ID.
+  - `ecosystem` (query parameter): (required): Specifies the ecosystem of the Chain ID - Polkadot, Kusama, Paseo or Westend.
 
   :::
 
   ::: details Errors
 
+  - `400` (Bad request): When ecosystem is not provided or is not valid.
   - `404` (Bad request): When a Chain with a specified Chain ID does not exist.
   - `500`  (Internal server error) - Returned when an unknown error has occurred. In this case please open an issue.
 
@@ -3305,7 +3275,7 @@ This functionality allows you to query the `XCM pallets` that Chains currently s
 
 ```ts
 const response = await fetch(
-    "https://api.paraspell.xyz/v2/pallets/<action>" + //Replace "action" with your desired action, e.g. "Acala/default" 
+    "https://api.paraspell.xyz/v2/pallets/<action>" //Replace "action" with your desired action, e.g. "Acala/default" 
 );
 
 console.log(response) //use response data as necessary
