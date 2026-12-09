@@ -29,14 +29,13 @@ import {
   getNativeAssets,
   getOtherAssets,
   getAllAssetsSymbols,
-  getAssetDecimals,
-  getParaId,
-  getTChain,
   getAssetLocation,
   findAssetInfo,
   findAssetInfoOrThrow
 } from '@paraspell/assets'
 ``` 
+
+For asset IDs, decimals, or support checks, use [`findAssetInfo`](#query-asset-support). Chain ID and name queries (`getParaId` and `getTChain`) are available from the SDK, not from the standalone asset package.
 
 ### Already Using XCM SDK
 
@@ -58,12 +57,11 @@ This query is only informative. It checks whether the asset is supported on the 
 getSupportedDestinations(TChain, CURRENCY)
 ```
 
-**Example output:**
+**Illustrative output (depends on the origin and asset):**
 ```json
 [
   "Acala",
   "BifrostPolkadot",
-  "ComposableFinance",
   "Hydration",
   "Pendulum"
 ]
